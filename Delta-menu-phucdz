@@ -1,0 +1,550 @@
+-- Delta Hub - Full UI (Khung chu nhat lon) + Animation + 5 Chuc Nang
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local CAR_IMAGE_ID = "" -- vi du: "rbxassetid://0"
+
+local MAX_SPEED = 9999
+local flySpeed = 80
+local runSpeed = 48
+local flyEnabled = false
+local runEnabled = false
+local espEnabled = false
+
+local OPEN_SIZE = UDim2.new(0.94, 0, 0.88, 0)
+local MIN_SIZE  = UDim2.new(0.94, 0, 0, 46)
+
+local function makeDraggable(frame, onDragEnd)
+    local dragging = false
+    local dragInput, dragStart, startPos
+
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if onDragEnd then onDragEnd() end
+                end
+            end)
+        end
+    end)
+
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "DeltaCarMenuGui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Bo dem so nguoi choi trong server
+local playerCountLabel = Instance.new("TextLabel")
+playerCountLabel.Name = "PlayerCountTop"
+playerCountLabel.Size = UDim2.fromOffset(220, 32)
+playerCountLabel.Position = UDim2.new(0.5, -110, 0, 10)
+playerCountLabel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+playerCountLabel.BackgroundTransparency = 0.25
+playerCountLabel.BorderSizePixel = 0
+playerCountLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+playerCountLabel.Font = Enum.Font.GothamBold
+playerCountLabel.TextSize = 14
+playerCountLabel.Text = "Players in server: 0"
+playerCountLabel.Parent = gui
+
+-- Nut tron bat/tat menu (di chuyen duoc)
+local toggleBtn = Instance.new("ImageButton")
+toggleBtn.Name = "ToggleCarButton"
+toggleBtn.Size = UDim2.fromOffset(68, 68)
+toggleBtn.Position = UDim2.new(0.03, 0, 0.42, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(245, 179, 24)
+toggleBtn.Image = CAR_IMAGE_ID
+toggleBtn.ScaleType = Enum.ScaleType.Crop
+toggleBtn.ZIndex = 30
+toggleBtn.Parent = gui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Color = Color3.fromRGB(255, 255, 255)
+toggleStroke.Thickness = 2
+toggleStroke.Parent = toggleBtn
+
+local carBadge = Instance.new("TextLabel")
+carBadge.Size = UDim2.fromScale(1, 1)
+carBadge.BackgroundTransparency = 1
+carBadge.Text = CAR_IMAGE_ID == "" and "CAR" or ""
+carBadge.TextColor3 = Color3.fromRGB(15, 15, 15)
+carBadge.Font = Enum.Font.GothamBlack
+carBadge.TextSize = 15
+carBadge.Parent = toggleBtn
+
+-- Banner xe chay ngang man hinh khi mo menu
+local carBanner = Instance.new("ImageLabel")
+carBanner.Name = "CarRollBanner"
+carBanner.Size = UDim2.fromOffset(180, 60)
+carBanner.Position = UDim2.new(-0.28, 0, 0.2, 0)
+carBanner.BackgroundColor3 = Color3.fromRGB(245, 179, 24)
+carBanner.Image = CAR_IMAGE_ID
+carBanner.ScaleType = Enum.ScaleType.Crop
+carBanner.BorderSizePixel = 0
+carBanner.Visible = false
+carBanner.ZIndex = 25
+carBanner.Parent = gui
+
+local bannerLabel = Instance.new("TextLabel")
+bannerLabel.Size = UDim2.fromScale(1, 1)
+bannerLabel.BackgroundTransparency = 1
+bannerLabel.Text = CAR_IMAGE_ID == "" and ">>> SUPERCAR >>>" or ""
+bannerLabel.TextColor3 = Color3.fromRGB(15, 15, 15)
+bannerLabel.Font = Enum.Font.GothamBlack
+bannerLabel.TextSize = 14
+bannerLabel.Parent = carBanner
+
+-- Khung menu chinh: hinh chu nhat, to gan het man hinh, di chuyen duoc
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainMenuFrame"
+mainFrame.Size = OPEN_SIZE
+mainFrame.Position = UDim2.new(0.03, 0, 0.06, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = false
+mainFrame.Active = true
+mainFrame.Parent = gui
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(245, 179, 24)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
+
+-- Header hinh chu nhat
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 46)
+header.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
+header.BorderSizePixel = 0
+header.Parent = mainFrame
+
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -130, 1, 0)
+titleLbl.Position = UDim2.fromOffset(14, 0)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Text = "DELTA CAR MENU"
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLbl.Font = Enum.Font.GothamBold
+titleLbl.TextSize = 15
+titleLbl.Parent = header
+
+local hideBtn = Instance.new("TextButton")
+hideBtn.Size = UDim2.fromOffset(52, 30)
+hideBtn.Position = UDim2.new(1, -114, 0.5, -15)
+hideBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
+hideBtn.BorderSizePixel = 0
+hideBtn.Text = "An"
+hideBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+hideBtn.Font = Enum.Font.GothamBold
+hideBtn.TextSize = 13
+hideBtn.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(52, 30)
+closeBtn.Position = UDim2.new(1, -58, 0.5, -15)
+closeBtn.BackgroundColor3 = Color3.fromRGB(170, 50, 50)
+closeBtn.BorderSizePixel = 0
+closeBtn.Text = "Tat"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.Parent = header
+
+local contentFrame = Instance.new("ScrollingFrame")
+contentFrame.Size = UDim2.new(1, -24, 1, -62)
+contentFrame.Position = UDim2.fromOffset(12, 54)
+contentFrame.BackgroundTransparency = 1
+contentFrame.BorderSizePixel = 0
+contentFrame.ScrollBarThickness = 6
+contentFrame.CanvasSize = UDim2.fromOffset(0, 520)
+contentFrame.Parent = mainFrame
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 10)
+layout.Parent = contentFrame
+
+-- [1] Teleport toi nguoi choi theo ten
+local tpRow = Instance.new("Frame")
+tpRow.Size = UDim2.new(1, 0, 0, 46)
+tpRow.BackgroundTransparency = 1
+tpRow.Parent = contentFrame
+
+local nameBox = Instance.new("TextBox")
+nameBox.Size = UDim2.new(0.68, -6, 1, 0)
+nameBox.BackgroundColor3 = Color3.fromRGB(36, 36, 46)
+nameBox.BorderSizePixel = 0
+nameBox.PlaceholderText = "Nhap ten nguoi choi..."
+nameBox.Text = ""
+nameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+nameBox.Font = Enum.Font.Gotham
+nameBox.TextSize = 14
+nameBox.Parent = tpRow
+
+local tpBtn = Instance.new("TextButton")
+tpBtn.Size = UDim2.new(0.32, 0, 1, 0)
+tpBtn.Position = UDim2.new(0.68, 0, 0, 0)
+tpBtn.BackgroundColor3 = Color3.fromRGB(245, 179, 24)
+tpBtn.BorderSizePixel = 0
+tpBtn.Text = "TP Toi"
+tpBtn.TextColor3 = Color3.fromRGB(15, 15, 15)
+tpBtn.Font = Enum.Font.GothamBold
+tpBtn.TextSize = 14
+tpBtn.Parent = tpRow
+
+tpBtn.MouseButton1Click:Connect(function()
+    local query = string.lower(nameBox.Text)
+    if query == "" then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            local matchName = string.find(string.lower(plr.Name), query, 1, true)
+            local matchDisp = string.find(string.lower(plr.DisplayName), query, 1, true)
+            if (matchName or matchDisp) and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local char = LocalPlayer.Character
+                if char and char:FindFirstChild("HumanoidRootPart") then
+                    char.HumanoidRootPart.CFrame = plr.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+                end
+                break
+            end
+        end
+    end
+end)
+
+-- [2] Cap Tool "teleport"
+local giveToolBtn = Instance.new("TextButton")
+giveToolBtn.Size = UDim2.new(1, 0, 0, 46)
+giveToolBtn.BackgroundColor3 = Color3.fromRGB(48, 92, 180)
+giveToolBtn.BorderSizePixel = 0
+giveToolBtn.Text = "Lay Vat Pham: teleport"
+giveToolBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+giveToolBtn.Font = Enum.Font.GothamBold
+giveToolBtn.TextSize = 14
+giveToolBtn.Parent = contentFrame
+
+local function giveTeleportTool()
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if not backpack or backpack:FindFirstChild("teleport") then return end
+
+    local tool = Instance.new("Tool")
+    tool.Name = "teleport"
+    tool.RequiresHandle = false
+    tool.CanBeDropped = false
+
+    local mouse = LocalPlayer:GetMouse()
+    tool.Activated:Connect(function()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp and mouse and mouse.Hit then
+            hrp.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+        end
+    end)
+
+    tool.Parent = backpack
+end
+
+giveToolBtn.MouseButton1Click:Connect(giveTeleportTool)
+
+-- Ham tao hang dieu khien toc do (- / + / Gia tri / Bat tat)
+local function createSpeedRow(labelText, defaultSpeed, onToggle, onSpeedChange)
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, 0, 0, 52)
+    holder.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
+    holder.BorderSizePixel = 0
+    holder.Parent = contentFrame
+
+    local value = defaultSpeed
+
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0.45, -8, 0.78, 0)
+    toggle.Position = UDim2.new(0, 8, 0.11, 0)
+    toggle.BackgroundColor3 = Color3.fromRGB(58, 58, 72)
+    toggle.BorderSizePixel = 0
+    toggle.Text = labelText .. ": OFF"
+    toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    toggle.Font = Enum.Font.GothamBold
+    toggle.TextSize = 13
+    toggle.Parent = holder
+
+    local minusBtn = Instance.new("TextButton")
+    minusBtn.Size = UDim2.new(0.11, -4, 0.78, 0)
+    minusBtn.Position = UDim2.new(0.47, 0, 0.11, 0)
+    minusBtn.BackgroundColor3 = Color3.fromRGB(80, 45, 45)
+    minusBtn.BorderSizePixel = 0
+    minusBtn.Text = "-"
+    minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minusBtn.Font = Enum.Font.GothamBlack
+    minusBtn.TextSize = 18
+    minusBtn.Parent = holder
+
+    local speedBox = Instance.new("TextBox")
+    speedBox.Size = UDim2.new(0.26, -6, 0.78, 0)
+    speedBox.Position = UDim2.new(0.59, 0, 0.11, 0)
+    speedBox.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+    speedBox.BorderSizePixel = 0
+    speedBox.Text = tostring(value)
+    speedBox.TextColor3 = Color3.fromRGB(245, 179, 24)
+    speedBox.Font = Enum.Font.GothamBold
+    speedBox.TextSize = 14
+    speedBox.Parent = holder
+
+    local plusBtn = Instance.new("TextButton")
+    plusBtn.Size = UDim2.new(0.11, -4, 0.78, 0)
+    plusBtn.Position = UDim2.new(0.87, 0, 0.11, 0)
+    plusBtn.BackgroundColor3 = Color3.fromRGB(45, 95, 55)
+    plusBtn.BorderSizePixel = 0
+    plusBtn.Text = "+"
+    plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    plusBtn.Font = Enum.Font.GothamBlack
+    plusBtn.TextSize = 18
+    plusBtn.Parent = holder
+
+    local active = false
+    local function setVal(v)
+        value = math.clamp(math.floor(v), 1, MAX_SPEED)
+        speedBox.Text = tostring(value)
+        onSpeedChange(value)
+    end
+
+    minusBtn.MouseButton1Click:Connect(function() setVal(value - 10) end)
+    plusBtn.MouseButton1Click:Connect(function() setVal(value + 10) end)
+    speedBox.FocusLost:Connect(function()
+        local n = tonumber(speedBox.Text)
+        if n then setVal(n) else speedBox.Text = tostring(value) end
+    end)
+
+    toggle.MouseButton1Click:Connect(function()
+        active = not active
+        toggle.Text = labelText .. (active and ": ON" or ": OFF")
+        toggle.BackgroundColor3 = active and Color3.fromRGB(245, 179, 24) or Color3.fromRGB(58, 58, 72)
+        toggle.TextColor3 = active and Color3.fromRGB(15, 15, 15) or Color3.fromRGB(255, 255, 255)
+        onToggle(active, value)
+    end)
+end
+
+-- [3] Bay
+local bodyVel, bodyGyro
+local function setFly(state, spd)
+    flyEnabled = state
+    flySpeed = spd
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+    if flyEnabled and hrp then
+        if hum then hum.PlatformStand = true end
+        bodyVel = Instance.new("BodyVelocity")
+        bodyVel.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+        bodyVel.Parent = hrp
+
+        bodyGyro = Instance.new("BodyGyro")
+        bodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+        bodyGyro.Parent = hrp
+    else
+        if bodyVel then bodyVel:Destroy() bodyVel = nil end
+        if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+        if hum then hum.PlatformStand = false end
+    end
+end
+
+createSpeedRow("Bay", flySpeed, setFly, function(v) flySpeed = v end)
+
+-- [4] Chay nhanh
+createSpeedRow("Chay", runSpeed, function(state, spd)
+    runEnabled = state
+    runSpeed = spd
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = state and spd or 16 end
+end, function(v)
+    runSpeed = v
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum and runEnabled then hum.WalkSpeed = v end
+end)
+
+-- [5] Dinh vi nguoi choi (ESP)
+local espBtn = Instance.new("TextButton")
+espBtn.Size = UDim2.new(1, 0, 0, 48)
+espBtn.BackgroundColor3 = Color3.fromRGB(95, 45, 155)
+espBtn.BorderSizePixel = 0
+espBtn.Text = "Dinh Vi Nguoi Choi (ESP): OFF"
+espBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+espBtn.Font = Enum.Font.GothamBold
+espBtn.TextSize = 14
+espBtn.Parent = contentFrame
+
+local hasDrawing = pcall(function() return Drawing end) and Drawing ~= nil
+local espCache = {}
+
+local function clearEsp()
+    for _, entry in pairs(espCache) do
+        pcall(function() entry.box:Remove() end)
+        pcall(function() entry.line:Remove() end)
+    end
+    table.clear(espCache)
+end
+
+espBtn.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    espBtn.Text = "Dinh Vi Nguoi Choi (ESP): " .. (espEnabled and "ON" or "OFF")
+    if not espEnabled then clearEsp() end
+end)
+
+-- Hieu ung xe chay ngang roi mo menu
+local animating = false
+local function openMenuWithCarAnimation()
+    if animating then return end
+    animating = true
+
+    carBanner.Position = UDim2.new(-0.28, 0, 0.25, 0)
+    carBanner.Rotation = -6
+    carBanner.Visible = true
+
+    local tween = TweenService:Create(
+        carBanner,
+        TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        { Position = UDim2.new(1.1, 0, 0.25, 0), Rotation = 0 }
+    )
+    tween:Play()
+    tween.Completed:Connect(function()
+        carBanner.Visible = false
+        mainFrame.Size = OPEN_SIZE
+        mainFrame.Visible = true
+        contentFrame.Visible = true
+        hideBtn.Text = "An"
+        animating = false
+    end)
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+    if mainFrame.Visible then
+        mainFrame.Visible = false
+    else
+        openMenuWithCarAnimation()
+    end
+end)
+
+hideBtn.MouseButton1Click:Connect(function()
+    contentFrame.Visible = not contentFrame.Visible
+    hideBtn.Text = contentFrame.Visible and "An" or "Hien"
+    mainFrame.Size = contentFrame.Visible and OPEN_SIZE or MIN_SIZE
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+end)
+
+makeDraggable(toggleBtn)
+makeDraggable(mainFrame)
+
+local hue = 0
+RunService.RenderStepped:Connect(function(dt)
+    hue = (hue + dt * 0.35) % 1
+    local rainbow = Color3.fromHSV(hue, 1, 1)
+
+    local allPlayers = Players:GetPlayers()
+    playerCountLabel.Text = "Players in server: " .. tostring(#allPlayers)
+
+    if flyEnabled and bodyVel and bodyGyro then
+        local moveDir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveDir -= Vector3.new(0, 1, 0) end
+
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if moveDir.Magnitude == 0 and hum and hum.MoveDirection.Magnitude > 0 then
+            moveDir = Camera.CFrame.VectorToWorldSpace(Vector3.new(hum.MoveDirection.X, 0, -hum.MoveDirection.Z))
+        end
+
+        bodyVel.Velocity = moveDir.Magnitude > 0 and (moveDir.Unit * flySpeed) or Vector3.zero
+        bodyGyro.CFrame = Camera.CFrame
+    end
+
+    if runEnabled then
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum and hum.WalkSpeed ~= runSpeed then
+            hum.WalkSpeed = runSpeed
+        end
+    end
+
+    if not espEnabled or not hasDrawing then return end
+
+    local topCenter = Vector2.new(
+        playerCountLabel.AbsolutePosition.X + playerCountLabel.AbsoluteSize.X * 0.5,
+        playerCountLabel.AbsolutePosition.Y + playerCountLabel.AbsoluteSize.Y
+    )
+
+    for _, plr in ipairs(allPlayers) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = plr.Character.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+
+            local entry = espCache[plr]
+            if not entry then
+                local box = Drawing.new("Square")
+                box.Thickness = 2
+                box.Filled = false
+
+                local line = Drawing.new("Line")
+                line.Thickness = 1.5
+
+                entry = { box = box, line = line }
+                espCache[plr] = entry
+            end
+
+            if onScreen then
+                local dist = math.max(pos.Z, 1)
+                local w = math.clamp(2200 / dist, 24, 140)
+                local h = w * 1.45
+                local topLeft = Vector2.new(pos.X - w * 0.5, pos.Y - h * 0.5)
+
+                entry.box.Visible = true
+                entry.box.Size = Vector2.new(w, h)
+                entry.box.Position = topLeft
+                entry.box.Color = rainbow
+
+                entry.line.Visible = true
+                entry.line.From = Vector2.new(pos.X, topLeft.Y)
+                entry.line.To = topCenter
+                entry.line.Color = rainbow
+            else
+                entry.box.Visible = false
+                entry.line.Visible = false
+            end
+        elseif espCache[plr] then
+            espCache[plr].box.Visible = false
+            espCache[plr].line.Visible = false
+        end
+    end
+end)
